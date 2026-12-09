@@ -11,6 +11,7 @@ final class PopupController: NSObject, NSWindowDelegate {
     private let store: HistoryStore
     private let model: PopupModel
     private let panel: KeyPanel
+    private let toast = Toast()
     private var keyMonitor: Any?
     private var previousApp: NSRunningApplication?
 
@@ -33,9 +34,12 @@ final class PopupController: NSObject, NSWindowDelegate {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.delegate = self
-        panel.contentView = NSHostingView(rootView: PopupView(store: store, model: model) { [weak self] item in
-            self?.paste(item, plainText: false)
-        })
+        panel.contentView = NSHostingView(rootView: PopupView(
+            store: store,
+            model: model,
+            onPick: { [weak self] item in self?.copy(item, plainText: false) },
+            onAction: { [weak self] action in self?.run(action) }
+        ))
     }
 
     var isShown: Bool { panel.isVisible }
@@ -48,7 +52,11 @@ final class PopupController: NSObject, NSWindowDelegate {
         previousApp = NSWorkspace.shared.frontmostApplication
         model.query = ""
         model.selection = 0
+        model.showingPreview = false
+        model.actions = []
         model.openCount += 1
+        model.scrollRequest += 1
+        model.restingMouse = NSEvent.mouseLocation
         positionNearMouse()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
@@ -77,24 +85,50 @@ final class PopupController: NSObject, NSWindowDelegate {
 
     // MARK: - Actions
 
-    private func paste(_ item: ClipItem, plainText: Bool) {
-        Paster.copy(item, plainText: plainText)
+    /// Puts the item on the clipboard and returns to the previous app. The user pastes with ⌘V.
+    private func copy(_ item: ClipItem, plainText: Bool) {
+        Copier.copy(item, imageURL: store.imageURL(for: item), plainText: plainText)
+        let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
         hide()
         previousApp?.activate(options: [])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            Paster.sendPasteKeystroke()
-        }
+        toast.show(at: center)
     }
 
-    private var selectedItem: ClipItem? {
-        let list = model.results
-        return list.indices.contains(model.selection) ? list[model.selection] : nil
+    /// Copies the transformed text. The watcher then saves it as a new history item.
+    private func run(_ action: QuickAction) {
+        guard let item = model.selectedItem, let result = action.apply(item.text) else { return }
+        copy(ClipItem(text: result, date: Date()), plainText: true)
+    }
+
+    private func openActions() {
+        guard let item = model.selectedItem else { return }
+        model.actionSelection = 0
+        model.actions = QuickAction.available(for: item)
+        if model.actions.isEmpty { NSSound.beep() }
+    }
+
+    /// While the ⌘K menu is open it takes every key, so nothing reaches the search field.
+    private func handleActionKey(_ code: Int) {
+        switch code {
+        case kVK_DownArrow:
+            model.actionSelection = min(model.actionSelection + 1, model.actions.count - 1)
+        case kVK_UpArrow:
+            model.actionSelection = max(model.actionSelection - 1, 0)
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            run(model.actions[model.actionSelection])
+        case kVK_Escape, kVK_ANSI_K:
+            model.actions = []
+        default:
+            break
+        }
     }
 
     private func moveSelection(_ delta: Int) {
         let count = model.results.count
         guard count > 0 else { return }
+        model.restingMouse = NSEvent.mouseLocation
         model.selection = min(max(model.selection + delta, 0), count - 1)
+        model.scrollRequest += 1
     }
 
     // MARK: - Keys
@@ -106,8 +140,12 @@ final class PopupController: NSObject, NSWindowDelegate {
 
     private func installKeyMonitor() {
         removeKeyMonitor()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
             guard let self, self.panel.isKeyWindow else { return event }
+            if event.type == .scrollWheel {
+                self.model.restingMouse = nil // scrolling should highlight the row under the mouse
+                return event
+            }
             return self.handle(event) ? nil : event
         }
     }
@@ -122,26 +160,40 @@ final class PopupController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let code = Int(event.keyCode)
 
+        if !model.actions.isEmpty {
+            handleActionKey(code)
+            return true
+        }
+
         switch code {
         case kVK_DownArrow:
             moveSelection(1)
         case kVK_UpArrow:
             moveSelection(-1)
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if let item = selectedItem { paste(item, plainText: flags.contains(.option)) }
+            if let item = model.selectedItem { copy(item, plainText: flags.contains(.option)) }
         case kVK_Escape:
-            hide()
+            if model.showingPreview { model.showingPreview = false } else { hide() }
+        // → and ← move the text cursor while there is a search, so ⌘Y also toggles the preview.
+        case kVK_RightArrow where model.query.isEmpty:
+            model.showingPreview = model.selectedItem != nil
+        case kVK_LeftArrow where model.showingPreview:
+            model.showingPreview = false
+        case kVK_ANSI_Y where flags.contains(.command):
+            model.showingPreview = !model.showingPreview && model.selectedItem != nil
+        case kVK_ANSI_K where flags.contains(.command):
+            openActions()
         case kVK_ANSI_P where flags.contains(.command):
-            if let item = selectedItem { store.togglePin(item) }
+            if let item = model.selectedItem { store.togglePin(item) }
         case kVK_Delete where flags.contains(.command):
-            if let item = selectedItem {
+            if let item = model.selectedItem {
                 store.delete(item)
                 model.selection = min(model.selection, max(model.results.count - 1, 0))
             }
         default:
             if flags.contains(.command), let n = Self.digitKeyCodes.firstIndex(of: code) {
                 let list = model.results
-                if list.indices.contains(n) { paste(list[n], plainText: flags.contains(.option)) }
+                if list.indices.contains(n) { copy(list[n], plainText: flags.contains(.option)) }
                 return true
             }
             return false // typing goes to the search field

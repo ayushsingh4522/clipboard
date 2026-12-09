@@ -1,13 +1,14 @@
 import AppKit
+import CryptoKit
 
-/// Polls the pasteboard (macOS has no change notification) and reports new text copies.
+/// Polls the pasteboard (macOS has no change notification) and reports new copies.
 final class ClipboardWatcher {
     var isPaused = false
 
-    private let pasteboard = NSPasteboard.general
+    private let pasteboard: NSPasteboard
     private var lastChangeCount: Int
     private var timer: Timer?
-    private let onCopy: (_ text: String, _ rtf: Data?, _ sourceApp: String?) -> Void
+    private let onCopy: (_ item: ClipItem, _ imageData: Data?) -> Void
 
     /// Markers that password managers and similar apps set (see nspasteboard.org).
     private static let ignoredTypes: Set<NSPasteboard.PasteboardType> = [
@@ -17,7 +18,8 @@ final class ClipboardWatcher {
         .init("com.agilebits.onepassword"),
     ]
 
-    init(onCopy: @escaping (_ text: String, _ rtf: Data?, _ sourceApp: String?) -> Void) {
+    init(pasteboard: NSPasteboard = .general, onCopy: @escaping (_ item: ClipItem, _ imageData: Data?) -> Void) {
+        self.pasteboard = pasteboard
         self.onCopy = onCopy
         lastChangeCount = pasteboard.changeCount
     }
@@ -28,16 +30,37 @@ final class ClipboardWatcher {
         self.timer = timer
     }
 
-    private func check() {
+    func check() {
         guard pasteboard.changeCount != lastChangeCount else { return }
         lastChangeCount = pasteboard.changeCount
         guard !isPaused else { return }
 
         let types = pasteboard.types ?? []
         if types.contains(where: Self.ignoredTypes.contains) { return }
-        guard let text = pasteboard.string(forType: .string),
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName
 
-        onCopy(text, pasteboard.data(forType: .rtf), NSWorkspace.shared.frontmostApplication?.localizedName)
+        // Files come first: Finder also puts their names and icon on the pasteboard.
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
+            let names = urls.map(\.lastPathComponent).joined(separator: ", ")
+            onCopy(ClipItem(text: names, date: Date(), sourceApp: app, files: urls.map(\.path)), nil)
+        } else if let text = pasteboard.string(forType: .string),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Text before images: office apps attach a picture of copied text.
+            onCopy(ClipItem(text: text, rtf: pasteboard.data(forType: .rtf), date: Date(), sourceApp: app), nil)
+        } else if let (png, bitmap) = readImage() {
+            let name = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined() + ".png"
+            let label = "Image \(bitmap.pixelsWide) × \(bitmap.pixelsHigh)"
+            onCopy(ClipItem(text: label, date: Date(), sourceApp: app, image: name), png)
+        }
+    }
+
+    private func readImage() -> (Data, NSBitmapImageRep)? {
+        if let png = pasteboard.data(forType: .png), let bitmap = NSBitmapImageRep(data: png) {
+            return (png, bitmap)
+        }
+        guard let tiff = pasteboard.data(forType: .tiff), let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
+        return (png, bitmap)
     }
 }
