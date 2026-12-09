@@ -5,7 +5,7 @@ A free, open-source clipboard manager for macOS 13+, with optional AI actions (r
 ## Use
 
 - **⇧⌘C** opens your history. Type to search.
-- **↑ / ↓** to move, **Enter** to copy, **⌥Enter** to copy as plain text, **⌘1–9** to copy one of the first nine. Then paste with **⌘V** whenever you like.
+- **↑ / ↓** to move, **Enter** to copy, **⌥Enter** to copy as plain text, **⌘1–9** to copy one of the first nine. A “Copied” badge confirms it; paste with **⌘V** whenever you like.
 - **⌘P** pins or unpins an item, **⌘⌫** deletes it, **Esc** closes.
 - The menu bar icon has Pause, Clear history, and Launch at login.
 
