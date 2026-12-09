@@ -55,6 +55,8 @@ final class PopupController: NSObject, NSWindowDelegate {
         model.showingPreview = false
         model.actions = []
         model.openCount += 1
+        model.scrollRequest += 1
+        model.restingMouse = NSEvent.mouseLocation
         positionNearMouse()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
@@ -124,7 +126,9 @@ final class PopupController: NSObject, NSWindowDelegate {
     private func moveSelection(_ delta: Int) {
         let count = model.results.count
         guard count > 0 else { return }
+        model.restingMouse = NSEvent.mouseLocation
         model.selection = min(max(model.selection + delta, 0), count - 1)
+        model.scrollRequest += 1
     }
 
     // MARK: - Keys
@@ -136,8 +140,12 @@ final class PopupController: NSObject, NSWindowDelegate {
 
     private func installKeyMonitor() {
         removeKeyMonitor()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
             guard let self, self.panel.isKeyWindow else { return event }
+            if event.type == .scrollWheel {
+                self.model.restingMouse = nil // scrolling should highlight the row under the mouse
+                return event
+            }
             return self.handle(event) ? nil : event
         }
     }

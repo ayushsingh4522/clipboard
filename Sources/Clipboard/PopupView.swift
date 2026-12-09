@@ -10,6 +10,14 @@ final class PopupModel: ObservableObject {
     @Published var actionSelection = 0
     /// Bumped each time the popup opens, so the search field takes focus again.
     @Published var openCount = 0
+    /// Bumped to scroll the selection into view. Hovering doesn't, or the list would move under the mouse.
+    @Published var scrollRequest = 0
+    /// Hover is ignored while the mouse rests here, so rows sliding under it don't steal a keyboard selection.
+    var restingMouse: NSPoint?
+
+    func hover(_ index: Int) {
+        if NSEvent.mouseLocation != restingMouse { selection = index }
+    }
 
     init(store: HistoryStore) { self.store = store }
 
@@ -46,7 +54,8 @@ struct PopupView: View {
             Divider()
 
             if !model.actions.isEmpty {
-                ActionList(actions: model.actions, selection: model.actionSelection, onPick: onAction)
+                ActionList(actions: model.actions, selection: model.actionSelection,
+                           onHover: { model.actionSelection = $0 }, onPick: onAction)
             } else if model.showingPreview, let item = model.selectedItem {
                 Preview(item: item, imageURL: store.imageURL(for: item))
             } else if results.isEmpty {
@@ -64,6 +73,9 @@ struct PopupView: View {
                                     .id(item.id)
                                     .contentShape(Rectangle())
                                     .onTapGesture { onPick(item) }
+                                    .onContinuousHover { phase in
+                                        if case .active = phase { model.hover(index) }
+                                    }
                             }
                         }
                         .padding(6)
@@ -71,10 +83,8 @@ struct PopupView: View {
                     .onAppear {
                         if let item = model.selectedItem { proxy.scrollTo(item.id) }
                     }
-                    .onChange(of: model.selection) { newValue in
-                        if results.indices.contains(newValue) {
-                            proxy.scrollTo(results[newValue].id)
-                        }
+                    .onChange(of: model.scrollRequest) { _ in
+                        if let item = model.selectedItem { proxy.scrollTo(item.id) }
                     }
                 }
             }
@@ -88,7 +98,10 @@ struct PopupView: View {
         .frame(width: 420, height: 460)
         .onAppear { searchFocused = true }
         .onChange(of: model.openCount) { _ in searchFocused = true }
-        .onChange(of: model.query) { _ in model.selection = 0 }
+        .onChange(of: model.query) { _ in
+            model.selection = 0
+            model.scrollRequest += 1
+        }
     }
 
     private var hint: String {
@@ -115,6 +128,7 @@ struct PopupView: View {
 private struct ActionList: View {
     let actions: [QuickAction]
     let selection: Int
+    let onHover: (Int) -> Void
     let onPick: (QuickAction) -> Void
 
     var body: some View {
@@ -124,11 +138,13 @@ private struct ActionList: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
+                    .foregroundColor(index == selection ? .white : .primary)
                     .background(
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(index == selection ? Color.accentColor.opacity(0.25) : Color.clear)
+                            .fill(index == selection ? Color.accentColor : Color.clear)
                     )
                     .contentShape(Rectangle())
+                    .onHover { if $0 { onHover(index) } }
                     .onTapGesture { onPick(action) }
             }
             Spacer(minLength: 0)
@@ -178,7 +194,7 @@ private struct Row: View {
         HStack(spacing: 8) {
             Text(index < 9 ? "\(index + 1)" : "")
                 .font(.caption.monospacedDigit())
-                .foregroundColor(.secondary)
+                .foregroundColor(dimmed)
                 .frame(width: 14)
             if let imageURL, let image = NSImage(contentsOf: imageURL) {
                 Image(nsImage: image)
@@ -187,7 +203,7 @@ private struct Row: View {
                     .frame(width: 44, height: 28)
             } else if item.files != nil {
                 Image(systemName: "doc")
-                    .foregroundColor(.secondary)
+                    .foregroundColor(dimmed)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(preview)
@@ -195,23 +211,26 @@ private struct Row: View {
                     .truncationMode(.tail)
                 Text(details)
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(dimmed)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
             if item.pinned {
                 Image(systemName: "pin.fill")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(dimmed)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+        .foregroundColor(selected ? .white : .primary)
         .background(
             RoundedRectangle(cornerRadius: 6)
-                .fill(selected ? Color.accentColor.opacity(0.25) : Color.clear)
+                .fill(selected ? Color.accentColor : Color.clear)
         )
     }
+
+    private var dimmed: Color { selected ? .white.opacity(0.8) : .secondary }
 
     private var preview: String {
         item.text
