@@ -62,7 +62,7 @@ struct PopupView: View {
             }
 
             Divider()
-            Text("⏎ paste   ⌥⏎ plain text   ⌘P pin   ⌘⌫ delete")
+            Text("⏎ copy   ⌥⏎ plain text   ⌘P pin   ⌘⌫ delete")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .padding(6)

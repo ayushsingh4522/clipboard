@@ -34,7 +34,7 @@ final class PopupController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.delegate = self
         panel.contentView = NSHostingView(rootView: PopupView(store: store, model: model) { [weak self] item in
-            self?.paste(item, plainText: false)
+            self?.copy(item, plainText: false)
         })
     }
 
@@ -77,13 +77,11 @@ final class PopupController: NSObject, NSWindowDelegate {
 
     // MARK: - Actions
 
-    private func paste(_ item: ClipItem, plainText: Bool) {
-        Paster.copy(item, plainText: plainText)
+    /// Puts the item on the clipboard and returns to the previous app. The user pastes with ⌘V.
+    private func copy(_ item: ClipItem, plainText: Bool) {
+        Copier.copy(item, plainText: plainText)
         hide()
         previousApp?.activate(options: [])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            Paster.sendPasteKeystroke()
-        }
     }
 
     private var selectedItem: ClipItem? {
@@ -128,7 +126,7 @@ final class PopupController: NSObject, NSWindowDelegate {
         case kVK_UpArrow:
             moveSelection(-1)
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if let item = selectedItem { paste(item, plainText: flags.contains(.option)) }
+            if let item = selectedItem { copy(item, plainText: flags.contains(.option)) }
         case kVK_Escape:
             hide()
         case kVK_ANSI_P where flags.contains(.command):
@@ -141,7 +139,7 @@ final class PopupController: NSObject, NSWindowDelegate {
         default:
             if flags.contains(.command), let n = Self.digitKeyCodes.firstIndex(of: code) {
                 let list = model.results
-                if list.indices.contains(n) { paste(list[n], plainText: flags.contains(.option)) }
+                if list.indices.contains(n) { copy(list[n], plainText: flags.contains(.option)) }
                 return true
             }
             return false // typing goes to the search field

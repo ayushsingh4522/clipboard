@@ -24,7 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         setUpMenuBar()
-        Paster.ensureAccessibility(prompt: true)
     }
 
     private func setUpMenuBar() {

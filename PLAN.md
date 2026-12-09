@@ -5,9 +5,9 @@ A free, native macOS clipboard manager in the spirit of Maccy, with optional AI 
 ## 1. Core features (v1, no AI)
 
 - **History**: watches the clipboard and keeps text, links, images, and file copies. Default 500 items, configurable.
-- **Quick popup**: global hotkey (default ⇧⌘C) opens a small search window near the cursor. Type to filter, ↑/↓ to move, Enter to paste into the app you were in, ⌘1–9 for the first nine items.
+- **Quick popup**: global hotkey (default ⇧⌘C) opens a small search window near the cursor. Type to filter, ↑/↓ to move, Enter to copy and return to the app you were in, ⌘1–9 for the first nine items.
 - **Pin**: pin items so they never expire and stay at the top (snippets, addresses, email templates).
-- **Paste as plain text**: ⌥Enter strips formatting.
+- **Copy as plain text**: ⌥Enter strips formatting.
 - **Privacy**: ignore password-manager copies (1Password, Bitwarden, Keychain mark these as concealed), plus a per-app ignore list. Pause capture from the menu bar.
 - **Menu bar app**: no Dock icon, launch at login, small settings window.
 - **Storage**: local only, on your Mac. Nothing leaves the machine unless you use an AI action.
@@ -49,7 +49,7 @@ All backends sit behind one small `AIProvider` interface (`complete(prompt) -> t
 
 - **Swift + SwiftUI**, AppKit where needed (menu bar, floating panel). Native, small (~10 MB), low memory, which is the whole point of a clipboard app.
 - **Clipboard watching**: poll `NSPasteboard.changeCount` every ~0.5s (the standard approach; macOS has no clipboard change event).
-- **Paste into other apps**: simulate ⌘V via `CGEvent`. Needs Accessibility permission once.
+- **Pasting**: the app only copies; you paste with ⌘V. No Accessibility permission needed.
 - **Global hotkey**: Carbon `RegisterEventHotKey` (no dependencies). Rebinding UI in M3.
 - **Storage**: a JSON file in Application Support for M2 (simple, no dependencies; SwiftData would force macOS 14+). Move to SQLite in M3 if images or very large histories make it slow.
 - **Launch at login**: `SMAppService`.
