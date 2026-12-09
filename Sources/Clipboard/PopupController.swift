@@ -49,6 +49,7 @@ final class PopupController: NSObject, NSWindowDelegate {
         previousApp = NSWorkspace.shared.frontmostApplication
         model.query = ""
         model.selection = 0
+        model.showingPreview = false
         model.openCount += 1
         positionNearMouse()
         NSApp.activate(ignoringOtherApps: true)
@@ -85,11 +86,6 @@ final class PopupController: NSObject, NSWindowDelegate {
         hide()
         previousApp?.activate(options: [])
         toast.show(at: center)
-    }
-
-    private var selectedItem: ClipItem? {
-        let list = model.results
-        return list.indices.contains(model.selection) ? list[model.selection] : nil
     }
 
     private func moveSelection(_ delta: Int) {
@@ -129,13 +125,20 @@ final class PopupController: NSObject, NSWindowDelegate {
         case kVK_UpArrow:
             moveSelection(-1)
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if let item = selectedItem { copy(item, plainText: flags.contains(.option)) }
+            if let item = model.selectedItem { copy(item, plainText: flags.contains(.option)) }
         case kVK_Escape:
-            hide()
+            if model.showingPreview { model.showingPreview = false } else { hide() }
+        // → and ← move the text cursor while there is a search, so ⌘Y also toggles the preview.
+        case kVK_RightArrow where model.query.isEmpty:
+            model.showingPreview = model.selectedItem != nil
+        case kVK_LeftArrow where model.showingPreview:
+            model.showingPreview = false
+        case kVK_ANSI_Y where flags.contains(.command):
+            model.showingPreview = !model.showingPreview && model.selectedItem != nil
         case kVK_ANSI_P where flags.contains(.command):
-            if let item = selectedItem { store.togglePin(item) }
+            if let item = model.selectedItem { store.togglePin(item) }
         case kVK_Delete where flags.contains(.command):
-            if let item = selectedItem {
+            if let item = model.selectedItem {
                 store.delete(item)
                 model.selection = min(model.selection, max(model.results.count - 1, 0))
             }
