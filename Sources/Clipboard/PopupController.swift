@@ -34,9 +34,12 @@ final class PopupController: NSObject, NSWindowDelegate {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.delegate = self
-        panel.contentView = NSHostingView(rootView: PopupView(store: store, model: model) { [weak self] item in
-            self?.copy(item, plainText: false)
-        })
+        panel.contentView = NSHostingView(rootView: PopupView(
+            store: store,
+            model: model,
+            onPick: { [weak self] item in self?.copy(item, plainText: false) },
+            onAction: { [weak self] action in self?.run(action) }
+        ))
     }
 
     var isShown: Bool { panel.isVisible }
@@ -50,6 +53,7 @@ final class PopupController: NSObject, NSWindowDelegate {
         model.query = ""
         model.selection = 0
         model.showingPreview = false
+        model.actions = []
         model.openCount += 1
         positionNearMouse()
         NSApp.activate(ignoringOtherApps: true)
@@ -88,6 +92,35 @@ final class PopupController: NSObject, NSWindowDelegate {
         toast.show(at: center)
     }
 
+    /// Copies the transformed text. The watcher then saves it as a new history item.
+    private func run(_ action: QuickAction) {
+        guard let item = model.selectedItem, let result = action.apply(item.text) else { return }
+        copy(ClipItem(text: result, date: Date()), plainText: true)
+    }
+
+    private func openActions() {
+        guard let item = model.selectedItem else { return }
+        model.actionSelection = 0
+        model.actions = QuickAction.available(for: item)
+        if model.actions.isEmpty { NSSound.beep() }
+    }
+
+    /// While the ⌘K menu is open it takes every key, so nothing reaches the search field.
+    private func handleActionKey(_ code: Int) {
+        switch code {
+        case kVK_DownArrow:
+            model.actionSelection = min(model.actionSelection + 1, model.actions.count - 1)
+        case kVK_UpArrow:
+            model.actionSelection = max(model.actionSelection - 1, 0)
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            run(model.actions[model.actionSelection])
+        case kVK_Escape, kVK_ANSI_K:
+            model.actions = []
+        default:
+            break
+        }
+    }
+
     private func moveSelection(_ delta: Int) {
         let count = model.results.count
         guard count > 0 else { return }
@@ -119,6 +152,11 @@ final class PopupController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let code = Int(event.keyCode)
 
+        if !model.actions.isEmpty {
+            handleActionKey(code)
+            return true
+        }
+
         switch code {
         case kVK_DownArrow:
             moveSelection(1)
@@ -135,6 +173,8 @@ final class PopupController: NSObject, NSWindowDelegate {
             model.showingPreview = false
         case kVK_ANSI_Y where flags.contains(.command):
             model.showingPreview = !model.showingPreview && model.selectedItem != nil
+        case kVK_ANSI_K where flags.contains(.command):
+            openActions()
         case kVK_ANSI_P where flags.contains(.command):
             if let item = model.selectedItem { store.togglePin(item) }
         case kVK_Delete where flags.contains(.command):

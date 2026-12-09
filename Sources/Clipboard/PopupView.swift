@@ -5,6 +5,9 @@ final class PopupModel: ObservableObject {
     @Published var query = ""
     @Published var selection = 0
     @Published var showingPreview = false
+    /// The ⌘K menu. Empty when closed.
+    @Published var actions: [QuickAction] = []
+    @Published var actionSelection = 0
     /// Bumped each time the popup opens, so the search field takes focus again.
     @Published var openCount = 0
 
@@ -27,6 +30,7 @@ struct PopupView: View {
     @ObservedObject var store: HistoryStore
     @ObservedObject var model: PopupModel
     let onPick: (ClipItem) -> Void
+    let onAction: (QuickAction) -> Void
 
     @FocusState private var searchFocused: Bool
 
@@ -41,7 +45,9 @@ struct PopupView: View {
 
             Divider()
 
-            if model.showingPreview, let item = model.selectedItem {
+            if !model.actions.isEmpty {
+                ActionList(actions: model.actions, selection: model.actionSelection, onPick: onAction)
+            } else if model.showingPreview, let item = model.selectedItem {
                 Preview(item: item, imageURL: store.imageURL(for: item))
             } else if results.isEmpty {
                 Spacer()
@@ -74,7 +80,7 @@ struct PopupView: View {
             }
 
             Divider()
-            Text(model.showingPreview ? "⏎ copy   ↑↓ browse   esc back" : "⏎ copy   ⌥⏎ plain text   → preview   ⌘P pin   ⌘⌫ delete")
+            Text(hint)
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .padding(6)
@@ -83,6 +89,12 @@ struct PopupView: View {
         .onAppear { searchFocused = true }
         .onChange(of: model.openCount) { _ in searchFocused = true }
         .onChange(of: model.query) { _ in model.selection = 0 }
+    }
+
+    private var hint: String {
+        if !model.actions.isEmpty { return "⏎ apply and copy   ↑↓ choose   esc back" }
+        if model.showingPreview { return "⏎ copy   ↑↓ browse   esc back" }
+        return "⏎ copy   ⌥⏎ plain   → preview   ⌘K actions   ⌘P pin   ⌘⌫ delete"
     }
 
     private static let relativeTime: RelativeDateTimeFormatter = {
@@ -97,6 +109,31 @@ struct PopupView: View {
             ? "just now"
             : Self.relativeTime.localizedString(for: item.date, relativeTo: Date())
         return [item.sourceApp, time].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+private struct ActionList: View {
+    let actions: [QuickAction]
+    let selection: Int
+    let onPick: (QuickAction) -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(Array(actions.enumerated()), id: \.element.name) { index, action in
+                Text(action.name)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(index == selection ? Color.accentColor.opacity(0.25) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture { onPick(action) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(6)
     }
 }
 
