@@ -4,12 +4,12 @@ A free, open-source clipboard manager for macOS 13+, with optional AI actions (r
 
 ## Use
 
-- **⇧⌘C** opens your history. Type to search.
+- **⇧⌘C** opens your history, including text, images, and files. Type to search.
 - **↑ / ↓** to move, **Enter** to copy, **⌥Enter** to copy as plain text, **⌘1–9** to copy one of the first nine. A “Copied” badge confirms it; paste with **⌘V** whenever you like.
 - **⌘P** pins or unpins an item, **⌘⌫** deletes it, **Esc** closes.
 - The menu bar icon has Pause, Clear history, and Launch at login.
 
-Copies from password managers (marked as concealed) are never saved. History is stored only on your Mac in `~/Library/Application Support/Clipboard/history.json`.
+Copies from password managers (marked as concealed) are never saved. History is stored only on your Mac in `~/Library/Application Support/Clipboard/` (`history.json`, plus copied images in `images/`).
 
 ## Build
 

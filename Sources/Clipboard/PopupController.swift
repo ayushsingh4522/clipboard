@@ -80,7 +80,7 @@ final class PopupController: NSObject, NSWindowDelegate {
 
     /// Puts the item on the clipboard and returns to the previous app. The user pastes with ⌘V.
     private func copy(_ item: ClipItem, plainText: Bool) {
-        Copier.copy(item, plainText: plainText)
+        Copier.copy(item, imageURL: store.imageURL(for: item), plainText: plainText)
         let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
         hide()
         previousApp?.activate(options: [])

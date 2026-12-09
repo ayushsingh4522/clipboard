@@ -45,7 +45,7 @@ struct PopupView: View {
                     ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
-                                Row(item: item, index: index, selected: index == model.selection)
+                                Row(item: item, imageURL: store.imageURL(for: item), index: index, selected: index == model.selection)
                                     .id(item.id)
                                     .contentShape(Rectangle())
                                     .onTapGesture { onPick(item) }
@@ -76,6 +76,7 @@ struct PopupView: View {
 
 private struct Row: View {
     let item: ClipItem
+    let imageURL: URL?
     let index: Int
     let selected: Bool
 
@@ -85,6 +86,15 @@ private struct Row: View {
                 .font(.caption.monospacedDigit())
                 .foregroundColor(.secondary)
                 .frame(width: 14)
+            if let imageURL, let image = NSImage(contentsOf: imageURL) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 44, height: 28)
+            } else if item.files != nil {
+                Image(systemName: "doc")
+                    .foregroundColor(.secondary)
+            }
             Text(preview)
                 .lineLimit(1)
                 .truncationMode(.tail)

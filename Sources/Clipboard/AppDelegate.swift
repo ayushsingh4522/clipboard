@@ -13,8 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var loginItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        watcher = ClipboardWatcher { [store] text, rtf, sourceApp in
-            store.add(text: text, rtf: rtf, sourceApp: sourceApp)
+        watcher = ClipboardWatcher { [store] item, imageData in
+            store.add(item, imageData: imageData)
         }
         watcher.start()
 
