@@ -53,7 +53,8 @@ struct PopupView: View {
                     ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
-                                Row(item: item, imageURL: store.imageURL(for: item), index: index, selected: index == model.selection)
+                                Row(item: item, details: details(item), imageURL: store.imageURL(for: item),
+                                    index: index, selected: index == model.selection)
                                     .id(item.id)
                                     .contentShape(Rectangle())
                                     .onTapGesture { onPick(item) }
@@ -82,6 +83,20 @@ struct PopupView: View {
         .onAppear { searchFocused = true }
         .onChange(of: model.openCount) { _ in searchFocused = true }
         .onChange(of: model.query) { _ in model.selection = 0 }
+    }
+
+    private static let relativeTime: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter
+    }()
+
+    /// For example "Safari · 5 min. ago".
+    private func details(_ item: ClipItem) -> String {
+        let time = Date().timeIntervalSince(item.date) < 60
+            ? "just now"
+            : Self.relativeTime.localizedString(for: item.date, relativeTo: Date())
+        return [item.sourceApp, time].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -117,6 +132,7 @@ private struct Preview: View {
 
 private struct Row: View {
     let item: ClipItem
+    let details: String
     let imageURL: URL?
     let index: Int
     let selected: Bool
@@ -136,9 +152,15 @@ private struct Row: View {
                 Image(systemName: "doc")
                     .foregroundColor(.secondary)
             }
-            Text(preview)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(preview)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(details)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 0)
             if item.pinned {
                 Image(systemName: "pin.fill")
