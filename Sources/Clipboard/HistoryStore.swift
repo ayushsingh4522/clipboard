@@ -3,7 +3,9 @@ import Foundation
 /// Clipboard history, newest first, saved as JSON in Application Support.
 final class HistoryStore: ObservableObject {
     @Published private(set) var items: [ClipItem] = []
-    var limit = 500
+    var limit = UserDefaults.standard.object(forKey: "historyLimit") as? Int ?? 500 {
+        didSet { UserDefaults.standard.set(limit, forKey: "historyLimit") }
+    }
 
     private let fileURL: URL
     private let imagesURL: URL

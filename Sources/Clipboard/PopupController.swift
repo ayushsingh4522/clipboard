@@ -12,34 +12,38 @@ final class PopupController: NSObject, NSWindowDelegate {
     private let model: PopupModel
     private let panel: KeyPanel
     private let toast = Toast()
+    private let ai: AISettings
+    private let openSettings: () -> Void
     private var keyMonitor: Any?
     private var previousApp: NSRunningApplication?
 
-    init(store: HistoryStore) {
+    init(store: HistoryStore, ai: AISettings, openSettings: @escaping () -> Void) {
         self.store = store
+        self.ai = ai
+        self.openSettings = openSettings
         model = PopupModel(store: store)
         panel = KeyPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 460),
-            styleMask: [.titled, .fullSizeContentView],
+            contentRect: NSRect(origin: .zero, size: PopupRoot.windowSize(for: PopupRoot.listSize)),
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         super.init()
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.standardWindowButton(.closeButton)?.isHidden = true
-        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        panel.standardWindowButton(.zoomButton)?.isHidden = true
+        // The view draws its own card and shadow.
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.appearance = NSAppearance(named: .aqua)
         panel.isMovableByWindowBackground = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.delegate = self
-        panel.contentView = NSHostingView(rootView: PopupView(
-            store: store,
+        let content = NSHostingView(rootView: PopupRoot(
             model: model,
-            onPick: { [weak self] item in self?.copy(item, plainText: false) },
-            onAction: { [weak self] action in self?.run(action) }
+            onPick: { [weak self] item in self?.copy(item, plainText: false) }
         ))
+        content.sizingOptions = [] // the controller sizes the window
+        panel.contentView = content
     }
 
     var isShown: Bool { panel.isVisible }
@@ -53,7 +57,7 @@ final class PopupController: NSObject, NSWindowDelegate {
         model.query = ""
         model.selection = 0
         model.showingPreview = false
-        model.actions = []
+        closeActions()
         model.openCount += 1
         model.scrollRequest += 1
         model.restingMouse = NSEvent.mouseLocation
@@ -64,12 +68,25 @@ final class PopupController: NSObject, NSWindowDelegate {
     }
 
     func hide() {
+        model.actions?.cancel()
         removeKeyMonitor()
         panel.orderOut(nil)
     }
 
     func windowDidResignKey(_ notification: Notification) {
         hide()
+    }
+
+    /// Resizes the window for the list or the actions panel, keeping its top center in place.
+    private func resize(to card: CGSize) {
+        let size = PopupRoot.windowSize(for: card)
+        let old = panel.frame
+        var frame = NSRect(x: old.midX - size.width / 2, y: old.maxY - size.height, width: size.width, height: size.height)
+        if let visible = panel.screen?.visibleFrame {
+            frame.origin.x = min(max(frame.origin.x, visible.minX), visible.maxX - size.width)
+            frame.origin.y = min(max(frame.origin.y, visible.minY), visible.maxY - size.height)
+        }
+        panel.setFrame(frame, display: true)
     }
 
     private func positionNearMouse() {
@@ -88,39 +105,78 @@ final class PopupController: NSObject, NSWindowDelegate {
     /// Puts the item on the clipboard and returns to the previous app. The user pastes with ⌘V.
     private func copy(_ item: ClipItem, plainText: Bool) {
         Copier.copy(item, imageURL: store.imageURL(for: item), plainText: plainText)
-        let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        let corner = NSPoint(x: panel.frame.maxX - 70, y: panel.frame.maxY - 24)
         hide()
         previousApp?.activate(options: [])
-        toast.show(at: center)
+        toast.show(at: corner)
     }
 
-    /// Copies the transformed text. The watcher then saves it as a new history item.
-    private func run(_ action: QuickAction) {
-        guard let item = model.selectedItem, let result = action.apply(item.text) else { return }
-        copy(ClipItem(text: result, date: Date()), plainText: true)
-    }
-
+    /// Opens the options screen (rephrase and so on) for the selected text.
     private func openActions() {
-        guard let item = model.selectedItem else { return }
-        model.actionSelection = 0
-        model.actions = QuickAction.available(for: item)
-        if model.actions.isEmpty { NSSound.beep() }
+        guard let item = model.selectedItem, item.image == nil, item.files == nil else {
+            NSSound.beep()
+            return
+        }
+        let actions = ActionsModel(
+            text: item.text,
+            settings: ai,
+            onCopy: { [weak self] result in
+                // The watcher then saves the result as a new history item.
+                self?.copy(ClipItem(text: result, date: Date()), plainText: true)
+            },
+            onSave: { [weak self] result in
+                guard let self else { return }
+                self.store.add(ClipItem(text: result, date: Date(), sourceApp: "Clipboard"))
+                self.closeActions()
+                self.model.query = ""
+                self.model.selection = 0
+                self.model.scrollRequest += 1
+            },
+            onOpenSettings: { [weak self] in
+                self?.hide()
+                self?.openSettings()
+            },
+            onBack: { [weak self] in self?.closeActions() }
+        )
+        model.showingPreview = false
+        model.actions = actions
+        resize(to: PopupRoot.actionsSize)
     }
 
-    /// While the ⌘K menu is open it takes every key, so nothing reaches the search field.
-    private func handleActionKey(_ code: Int) {
+    private func closeActions() {
+        model.actions?.cancel()
+        model.actions = nil
+        resize(to: PopupRoot.listSize)
+        model.openCount += 1 // focus the search field again
+    }
+
+    /// Keys while the ⌘K panel is open. Returns true when handled.
+    private func handle(_ code: Int, command: Bool, in actions: ActionsModel) -> Bool {
         switch code {
         case kVK_DownArrow:
-            model.actionSelection = min(model.actionSelection + 1, model.actions.count - 1)
+            actions.select(actions.selection + 1)
         case kVK_UpArrow:
-            model.actionSelection = max(model.actionSelection - 1, 0)
+            actions.select(actions.selection - 1)
+        case kVK_LeftArrow:
+            closeActions()
+        case kVK_RightArrow:
+            actions.nextOption()
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            run(model.actions[model.actionSelection])
-        case kVK_Escape, kVK_ANSI_K:
-            model.actions = []
+            actions.confirm()
+        case kVK_Escape:
+            closeActions()
+        case kVK_ANSI_K where command:
+            closeActions()
+        case kVK_ANSI_R where command:
+            actions.run(key: "R")
+        case kVK_ANSI_S where command:
+            actions.run(key: "S")
+        case kVK_ANSI_T where command:
+            actions.run(key: "T")
         default:
-            break
+            return !command // let ⌘C copy selected text
         }
+        return true
     }
 
     private func moveSelection(_ delta: Int) {
@@ -129,6 +185,21 @@ final class PopupController: NSObject, NSWindowDelegate {
         model.restingMouse = NSEvent.mouseLocation
         model.selection = min(max(model.selection + delta, 0), count - 1)
         model.scrollRequest += 1
+    }
+
+    /// Text gets the options screen; images and files can only be previewed.
+    private func openItem() {
+        guard let item = model.selectedItem else { return }
+        if item.image == nil && item.files == nil {
+            openActions()
+        } else {
+            model.showingPreview = true
+        }
+    }
+
+    private var cursorIsAtEnd: Bool {
+        guard let editor = panel.firstResponder as? NSTextView else { return true }
+        return editor.selectedRange().location >= (editor.string as NSString).length
     }
 
     // MARK: - Keys
@@ -140,11 +211,16 @@ final class PopupController: NSObject, NSWindowDelegate {
 
     private func installKeyMonitor() {
         removeKeyMonitor()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .rightMouseDown]) { [weak self] event in
             guard let self, self.panel.isKeyWindow else { return event }
             if event.type == .scrollWheel {
                 self.model.restingMouse = nil // scrolling should highlight the row under the mouse
                 return event
+            }
+            if event.type == .rightMouseDown {
+                guard self.model.actions == nil else { return event }
+                self.openItem() // hovering has already selected the row
+                return nil
             }
             return self.handle(event) ? nil : event
         }
@@ -160,9 +236,8 @@ final class PopupController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let code = Int(event.keyCode)
 
-        if !model.actions.isEmpty {
-            handleActionKey(code)
-            return true
+        if let actions = model.actions {
+            return handle(code, command: flags.contains(.command), in: actions)
         }
 
         switch code {
@@ -174,15 +249,18 @@ final class PopupController: NSObject, NSWindowDelegate {
             if let item = model.selectedItem { copy(item, plainText: flags.contains(.option)) }
         case kVK_Escape:
             if model.showingPreview { model.showingPreview = false } else { hide() }
-        // → and ← move the text cursor while there is a search, so ⌘Y also toggles the preview.
-        case kVK_RightArrow where model.query.isEmpty:
-            model.showingPreview = model.selectedItem != nil
+        // → opens the item, unless it is needed to move the cursor within a search.
+        case kVK_RightArrow where cursorIsAtEnd:
+            openItem()
         case kVK_LeftArrow where model.showingPreview:
             model.showingPreview = false
         case kVK_ANSI_Y where flags.contains(.command):
             model.showingPreview = !model.showingPreview && model.selectedItem != nil
         case kVK_ANSI_K where flags.contains(.command):
             openActions()
+        case kVK_ANSI_Comma where flags.contains(.command):
+            hide()
+            openSettings()
         case kVK_ANSI_P where flags.contains(.command):
             if let item = model.selectedItem { store.togglePin(item) }
         case kVK_Delete where flags.contains(.command):
