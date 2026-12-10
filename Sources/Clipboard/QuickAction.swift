@@ -15,15 +15,6 @@ struct QuickAction {
         QuickAction(name: "Remove link tracking", apply: removeTracking),
     ]
 
-    /// The actions that would change this item. Images and files have none.
-    static func available(for item: ClipItem) -> [QuickAction] {
-        guard item.image == nil, item.files == nil else { return [] }
-        return all.filter { action in
-            guard let result = action.apply(item.text) else { return false }
-            return result != item.text
-        }
-    }
-
     /// Re-indents without re-encoding, so key order and numbers stay exactly as written.
     private static func formatJSON(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

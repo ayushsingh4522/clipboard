@@ -1,17 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// A brief "Copied" badge that never takes focus from the app you're in.
+/// A brief "copied!" sticker that never takes focus from the app you're in.
 final class Toast {
     private let panel: NSPanel
     private var dismissal: DispatchWorkItem?
 
     init() {
-        let view = NSHostingView(rootView: Label("Copied", systemImage: "checkmark.circle.fill")
-            .font(.system(size: 14, weight: .medium))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule()))
+        let view = NSHostingView(rootView: Text("copied! ✓")
+            .sticker(Theme.ink, text: Theme.yellow, angle: 8)
+            .padding(14))
         panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: view.fittingSize),
             styleMask: [.borderless, .nonactivatingPanel],
