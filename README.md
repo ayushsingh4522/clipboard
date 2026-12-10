@@ -6,8 +6,8 @@ A free, open-source clipboard manager for macOS 13+, with optional AI actions (r
 
 - **⇧⌘C** opens your history, including text, images, and files, with the app each came from and when. Type to search.
 - **↑ / ↓** to move, **Enter** to copy, **⌥Enter** to copy as plain text, **⌘1–9** to copy one of the first nine. A “Copied” badge confirms it; paste with **⌘V** whenever you like.
-- **→** (or **⌘Y** while searching) previews the full item; **←** or **Esc** goes back.
-- **⌘K** opens “make it better”: rephrase, summarize, translate, or write a LinkedIn post with AI, plus local tools to trim whitespace, change case, format JSON, or remove link tracking.\n- **⌘,** opens Settings.
+- **→** or right-click on a text item opens its options (below); **←** or **Esc** goes back. On images and files it shows a preview. **⌘Y** previews any item.
+- The options screen (also **⌘K**) is “make it better”: rephrase, summarize, translate, or write a LinkedIn post with AI, plus local tools to trim whitespace, change case, format JSON, or remove link tracking.\n- **⌘,** opens Settings.
 - **⌘P** pins or unpins an item, **⌘⌫** deletes it, **Esc** closes.
 - The menu bar icon has Pause, Clear history, Launch at login, and Settings.
 

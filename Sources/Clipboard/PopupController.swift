@@ -40,8 +40,7 @@ final class PopupController: NSObject, NSWindowDelegate {
         panel.delegate = self
         let content = NSHostingView(rootView: PopupRoot(
             model: model,
-            onPick: { [weak self] item in self?.copy(item, plainText: false) },
-            onOpenActions: { [weak self] name in self?.openActions(running: name) }
+            onPick: { [weak self] item in self?.copy(item, plainText: false) }
         ))
         content.sizingOptions = [] // the controller sizes the window
         panel.contentView = content
@@ -112,8 +111,8 @@ final class PopupController: NSObject, NSWindowDelegate {
         toast.show(at: corner)
     }
 
-    /// Opens the ⌘K panel for the selected text, optionally running an action right away.
-    private func openActions(running name: String? = nil) {
+    /// Opens the options screen (rephrase and so on) for the selected text.
+    private func openActions() {
         guard let item = model.selectedItem, item.image == nil, item.files == nil else {
             NSSound.beep()
             return
@@ -136,12 +135,12 @@ final class PopupController: NSObject, NSWindowDelegate {
             onOpenSettings: { [weak self] in
                 self?.hide()
                 self?.openSettings()
-            }
+            },
+            onBack: { [weak self] in self?.closeActions() }
         )
         model.showingPreview = false
         model.actions = actions
         resize(to: PopupRoot.actionsSize)
-        if let name { actions.run(named: name) }
     }
 
     private func closeActions() {
@@ -159,9 +158,9 @@ final class PopupController: NSObject, NSWindowDelegate {
         case kVK_UpArrow:
             actions.select(actions.selection - 1)
         case kVK_LeftArrow:
-            actions.cycleOption(-1)
+            closeActions()
         case kVK_RightArrow:
-            actions.cycleOption(1)
+            actions.nextOption()
         case kVK_Return, kVK_ANSI_KeypadEnter:
             actions.confirm()
         case kVK_Escape:
@@ -188,6 +187,21 @@ final class PopupController: NSObject, NSWindowDelegate {
         model.scrollRequest += 1
     }
 
+    /// Text gets the options screen; images and files can only be previewed.
+    private func openItem() {
+        guard let item = model.selectedItem else { return }
+        if item.image == nil && item.files == nil {
+            openActions()
+        } else {
+            model.showingPreview = true
+        }
+    }
+
+    private var cursorIsAtEnd: Bool {
+        guard let editor = panel.firstResponder as? NSTextView else { return true }
+        return editor.selectedRange().location >= (editor.string as NSString).length
+    }
+
     // MARK: - Keys
 
     private static let digitKeyCodes = [
@@ -197,11 +211,16 @@ final class PopupController: NSObject, NSWindowDelegate {
 
     private func installKeyMonitor() {
         removeKeyMonitor()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .rightMouseDown]) { [weak self] event in
             guard let self, self.panel.isKeyWindow else { return event }
             if event.type == .scrollWheel {
                 self.model.restingMouse = nil // scrolling should highlight the row under the mouse
                 return event
+            }
+            if event.type == .rightMouseDown {
+                guard self.model.actions == nil else { return event }
+                self.openItem() // hovering has already selected the row
+                return nil
             }
             return self.handle(event) ? nil : event
         }
@@ -230,9 +249,9 @@ final class PopupController: NSObject, NSWindowDelegate {
             if let item = model.selectedItem { copy(item, plainText: flags.contains(.option)) }
         case kVK_Escape:
             if model.showingPreview { model.showingPreview = false } else { hide() }
-        // → and ← move the text cursor while there is a search, so ⌘Y also toggles the preview.
-        case kVK_RightArrow where model.query.isEmpty:
-            model.showingPreview = model.selectedItem != nil
+        // → opens the item, unless it is needed to move the cursor within a search.
+        case kVK_RightArrow where cursorIsAtEnd:
+            openItem()
         case kVK_LeftArrow where model.showingPreview:
             model.showingPreview = false
         case kVK_ANSI_Y where flags.contains(.command):

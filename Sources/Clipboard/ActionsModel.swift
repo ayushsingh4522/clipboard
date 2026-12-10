@@ -66,6 +66,7 @@ final class ActionsModel: ObservableObject {
     let onCopy: (String) -> Void
     let onSave: (String) -> Void
     let onOpenSettings: () -> Void
+    let onBack: () -> Void
 
     @Published private(set) var selection = 0
     @Published private(set) var option = ""
@@ -77,12 +78,14 @@ final class ActionsModel: ObservableObject {
     private var task: Task<Void, Never>?
 
     init(text: String, settings: AISettings, onCopy: @escaping (String) -> Void,
-         onSave: @escaping (String) -> Void, onOpenSettings: @escaping () -> Void) {
+         onSave: @escaping (String) -> Void, onOpenSettings: @escaping () -> Void,
+         onBack: @escaping () -> Void) {
         self.text = text
         self.settings = settings
         self.onCopy = onCopy
         self.onSave = onSave
         self.onOpenSettings = onOpenSettings
+        self.onBack = onBack
         actions = PanelAction.all(for: text)
         select(0)
     }
@@ -152,10 +155,10 @@ final class ActionsModel: ObservableObject {
         if let result { onCopy(result) } else if !running { run() }
     }
 
-    func cycleOption(_ delta: Int) {
+    func nextOption() {
         let options = action.options
         guard let i = options.firstIndex(of: option) else { return }
-        choose(options[(i + delta + options.count) % options.count], run: false)
+        choose(options[(i + 1) % options.count], run: false)
     }
 
     func cancel() {

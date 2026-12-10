@@ -34,11 +34,15 @@ struct ActionsView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("⌘K")
-                .font(.system(size: 12, weight: .heavy))
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .signBox(Theme.yellow, radius: 6, line: 1.5)
+            Button { model.onBack() } label: {
+                Text("← back")
+                    .font(.system(size: 12, weight: .heavy))
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .signBox(Theme.yellow, radius: 6, line: 1.5)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             Text("make it better ✦")
                 .font(.system(size: 20, weight: .black))
                 .kerning(-0.5)
@@ -65,8 +69,7 @@ struct ActionsView: View {
                     }
                     .padding(.horizontal, 18)
                     .frame(height: 42)
-                    .foregroundColor(selected ? Theme.yellow : Theme.ink)
-                    .background(selected ? Theme.ink : .white)
+                    .background(selected ? Theme.paleYellow : .white)
                     .contentShape(Rectangle())
                     .onTapGesture { model.run(named: action.name) }
                     Theme.ink.frame(height: 1.5)

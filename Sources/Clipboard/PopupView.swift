@@ -47,15 +47,13 @@ struct PopupRoot: View {
 
     @ObservedObject var model: PopupModel
     let onPick: (ClipItem) -> Void
-    /// Opens the actions panel, optionally running one of its actions right away.
-    let onOpenActions: (String?) -> Void
 
     var body: some View {
         Group {
             if let actions = model.actions {
                 ActionsView(model: actions)
             } else {
-                PopupView(store: model.store, model: model, onPick: onPick, onOpenActions: onOpenActions)
+                PopupView(store: model.store, model: model, onPick: onPick)
             }
         }
         .padding(Self.margin)
@@ -67,7 +65,6 @@ struct PopupView: View {
     @ObservedObject var store: HistoryStore
     @ObservedObject var model: PopupModel
     let onPick: (ClipItem) -> Void
-    let onOpenActions: (String?) -> Void
 
     @FocusState private var searchFocused: Bool
 
@@ -151,18 +148,9 @@ struct PopupView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            if model.showingPreview {
-                Text("↵ copy   ↑↓ browse   esc back").font(.system(size: 12, weight: .bold))
-                Spacer()
-            } else {
-                Pill(title: "✦ Rephrase") { onOpenActions("Rephrase") }
-                Pill(title: "Summarize") { onOpenActions("Summarize") }
-                Spacer()
-                Button("⌘K more") { onOpenActions(nil) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .bold))
-                    .help("→ preview · ⌥↵ copy as plain text · ⌘P pin · ⌘⌫ delete")
-            }
+            Text(model.showingPreview ? "↵ copy   ↑↓ browse   ← back" : "↵ copy   → more options   ⌘P pin   ⌘⌫ delete")
+                .font(.system(size: 12, weight: .bold))
+            Spacer()
         }
         .padding(.horizontal, 20)
         .frame(height: 50)
@@ -224,7 +212,6 @@ private struct Row: View {
         HStack(spacing: 0) {
             Text(index < 9 ? "\(index + 1)" : "")
                 .font(.system(size: 17, weight: .heavy))
-                .foregroundColor(selected ? Theme.yellow : Theme.ink)
                 .frame(width: 38, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 Text(preview)
@@ -234,7 +221,7 @@ private struct Row: View {
                     .truncationMode(looksLikeToken ? .middle : .tail)
                 Text(details)
                     .font(.system(size: 12))
-                    .foregroundColor(selected ? .white.opacity(0.75) : Theme.grey)
+                    .foregroundColor(Theme.grey)
                     .lineLimit(1)
             }
             Spacer(minLength: 10)
@@ -242,8 +229,8 @@ private struct Row: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 60)
-        .foregroundColor(selected ? .white : Theme.ink)
-        .background(selected ? Theme.ink : .white)
+        .foregroundColor(Theme.ink)
+        .background(selected ? Theme.paleYellow : .white)
     }
 
     @ViewBuilder private var accessory: some View {
@@ -258,9 +245,9 @@ private struct Row: View {
             Image(systemName: "doc")
         }
         if selected {
-            Text("↵ copy")
+            Text(item.image == nil && item.files == nil ? "↵ copy   → more" : "↵ copy   → view")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundColor(Theme.yellow)
+                .foregroundColor(Theme.grey)
                 .padding(.leading, 8)
         } else if item.pinned {
             Text("PINNED")

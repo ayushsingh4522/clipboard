@@ -158,7 +158,7 @@ private struct PrivacyTab: View {
 private struct ShortcutsTab: View {
     private let shortcuts = [
         ("Open Clipboard", "⇧⌘C"), ("Copy item", "↵"), ("Copy as plain text", "⌥↵"),
-        ("Copy one of the first nine", "⌘1–9"), ("Preview", "→  or  ⌘Y"), ("AI actions", "⌘K"),
+        ("Copy one of the first nine", "⌘1–9"), ("More options (rephrase…)", "→  or  right-click"), ("Preview", "⌘Y"),
         ("Pin or unpin", "⌘P"), ("Delete", "⌘⌫"), ("Close", "esc"),
     ]
 
